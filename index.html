@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ワードクラウド ジェネレーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0c0c14; }
+  .glass { background: rgba(255,255,255,0.04); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+  canvas { display: block; background: #0f0f1e; }
+  textarea:focus { outline: 2px solid rgba(139,92,246,0.6); }
+</style>
+</head>
+<body class="text-white min-h-screen flex flex-col">
+<header class="glass px-6 py-3 flex items-center gap-4">
+  <div class="text-2xl">☁</div>
+  <h1 class="text-xl font-bold">ワードクラウド ジェネレーター</h1>
+  <div id="statusMsg" class="ml-auto text-sm text-gray-400"></div>
+</header>
+
+<div class="flex flex-1 overflow-hidden" style="height: calc(100vh - 56px)">
+  <!-- Left: input + controls -->
+  <aside class="glass w-80 flex-shrink-0 flex flex-col overflow-hidden border-r border-white/10">
+    <!-- Text input -->
+    <div class="p-4 flex-shrink-0">
+      <div class="flex items-center justify-between mb-2">
+        <label class="text-sm font-semibold text-purple-300" for="textInput">テキスト入力</label>
+        <button id="sampleBtn" class="text-xs px-2 py-1 rounded bg-purple-900/50 hover:bg-purple-800/50 border border-purple-700 transition-colors" aria-label="サンプルテキストを挿入">サンプル</button>
+      </div>
+      <textarea id="textInput" class="w-full h-48 bg-gray-900/60 rounded p-3 text-sm text-gray-200 resize-none border border-gray-700 focus:border-purple-500" placeholder="テキストをここに貼り付けてください..." aria-label="ワードクラウド生成用テキスト"></textarea>
+      <div class="flex gap-2 mt-2">
+        <button id="generateBtn" class="flex-1 py-2 rounded bg-purple-600 hover:bg-purple-500 font-semibold text-sm transition-colors" aria-label="ワードクラウドを生成">▶ 生成</button>
+        <button id="clearBtn" class="py-2 px-3 rounded bg-gray-700 hover:bg-gray-600 text-sm transition-colors" aria-label="テキストをクリア">✕</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="p-4 space-y-3 overflow-y-auto flex-1 border-t border-white/10">
+      <p class="text-xs text-gray-400 font-semibold uppercase tracking-wider">設定</p>
+
+      <!-- Max words -->
+      <div>
+        <label class="text-xs text-gray-300 mb-1 block">最大表示単語数</label>
+        <div class="flex gap-1" role="group" aria-label="最大単語数">
+          <button class="wordcount-btn flex-1 py-1 rounded text-xs border border-purple-500 bg-purple-900/40" data-count="30" aria-pressed="true">30</button>
+          <button class="wordcount-btn flex-1 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-count="50" aria-pressed="false">50</button>
+          <button class="wordcount-btn flex-1 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-count="100" aria-pressed="false">100</button>
+          <button class="wordcount-btn flex-1 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-count="10" aria-pressed="false">10</button>
+        </div>
+      </div>
+
+      <!-- Color theme -->
+      <div>
+        <label class="text-xs text-gray-300 mb-1 block">カラーテーマ</label>
+        <div class="grid grid-cols-2 gap-1" role="group" aria-label="カラーテーマ">
+          <button class="theme-btn px-2 py-1 rounded text-xs border border-purple-500 bg-purple-900/40" data-theme="rainbow" aria-pressed="true">🌈 虹</button>
+          <button class="theme-btn px-2 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-theme="mono" aria-pressed="false">⬜ モノクロ</button>
+          <button class="theme-btn px-2 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-theme="blue" aria-pressed="false">💙 青系</button>
+          <button class="theme-btn px-2 py-1 rounded text-xs border border-gray-600 bg-gray-800" data-theme="warm" aria-pressed="false">🔥 暖色</button>
+        </div>
+      </div>
+
+      <!-- Font size range -->
+      <div>
+        <label class="text-xs text-gray-300 flex justify-between mb-1">
+          <span>最小フォント</span><span id="minFontVal" class="text-purple-400">14px</span>
+        </label>
+        <input type="range" id="minFont" min="8" max="32" value="14" class="w-full accent-purple-500" aria-label="最小フォントサイズ">
+      </div>
+      <div>
+        <label class="text-xs text-gray-300 flex justify-between mb-1">
+          <span>最大フォント</span><span id="maxFontVal" class="text-purple-400">72px</span>
+        </label>
+        <input type="range" id="maxFont" min="30" max="120" value="72" class="w-full accent-purple-500" aria-label="最大フォントサイズ">
+      </div>
+
+      <!-- Stopwords -->
+      <div class="flex items-center justify-between">
+        <label class="text-xs text-gray-300" for="stopwordsToggle">ストップワード除外</label>
+        <input type="checkbox" id="stopwordsToggle" checked class="accent-purple-500 w-4 h-4 cursor-pointer" aria-label="ストップワード除外">
+      </div>
+
+      <!-- Word list -->
+      <div>
+        <p class="text-xs text-gray-400 mb-1">頻度ランキング</p>
+        <div id="wordList" class="space-y-0.5 max-h-52 overflow-y-auto text-xs"></div>
+      </div>
+    </div>
+
+    <!-- Export -->
+    <div class="p-4 border-t border-white/10 flex-shrink-0">
+      <button id="exportBtn" class="w-full py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold transition-colors" aria-label="PNG書き出し">⬇ PNG 書き出し</button>
+    </div>
+  </aside>
+
+  <!-- Canvas area -->
+  <main class="flex-1 flex items-center justify-center p-4" role="main">
+    <canvas id="canvas" class="rounded-lg w-full h-full" aria-label="ワードクラウド描画キャンバス" style="max-height:100%;"></canvas>
+  </main>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let maxWords = 30;
+let colorTheme = 'rainbow';
+let minFontSize = 14;
+let maxFontSize = 72;
+let useStopwords = true;
+
+const STOPWORDS_JA = new Set(['は','が','を','に','の','で','と','も','て','た','な','い','こ','そ','あ','や','か','ら','し','れ','さ','す','わ','よ','り','ね','へ','ば','まず','また','および','あるいは','および','など','この','その','それ','これ','あれ','どの','一','二','三','する','いる','ある','なる','なる','いう','その','この','へ','が','に','を','は','も','て','で','や','と','か','よ','お','ご','ほ','ほど','から','まで','だ','です','ます','でも','けど','けれど','けれども','しかし','しかも','そして','だから','ただ','ため','だけ','ので','のに','ときに','ように','について','という','によって','において','に対して','によって','として','として','において','ではない','ない','する','できる','ある','いる','なる','よう','どう','いう','という','こと','もの','ところ','とき','とこ','ところ','ほう','まま','はず','わけ','ため','だろ','だろう','だって','てる','てい','てお','ちゃ','じゃ','でも','では','でも','にも','とも','から','まで','より','ほど','ぐらい','くらい','くらい','ほど']);
+
+const STOPWORDS_EN = new Set(['the','a','an','is','are','was','were','be','been','being','have','has','had','do','does','did','will','would','could','should','may','might','shall','can','need','dare','ought','used','to','of','in','for','on','with','at','by','from','into','through','during','before','after','above','below','up','down','out','over','under','and','but','or','so','yet','both','either','neither','not','no','nor','as','if','then','when','where','how','who','what','which','this','that','these','those','i','me','my','myself','we','our','ours','ourselves','you','your','yours','he','him','his','himself','she','her','hers','herself','it','its','itself','they','them','their','theirs','themselves','am','s','t','don','re','ll','ve','m']);
+
+function tokenize(text) {
+  // Split by whitespace and punctuation
+  const tokens = text
+    .toLowerCase()
+    .replace(/[「」『』【】（）()「」\[\]{}.,!?。、！？…・〜～：:；;""''\/\\|@#$%^&*+=<>]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2);
+  return tokens;
+}
+
+function countWords(text) {
+  const tokens = tokenize(text);
+  const freq = {};
+  for (const w of tokens) {
+    if (useStopwords && (STOPWORDS_JA.has(w) || STOPWORDS_EN.has(w))) continue;
+    if (/^[0-9]+$/.test(w)) continue; // Skip pure numbers
+    freq[w] = (freq[w] || 0) + 1;
+  }
+  return Object.entries(freq)
+    .sort((a,b) => b[1]-a[1])
+    .slice(0, maxWords);
+}
+
+function getColor(idx, total, freq) {
+  switch(colorTheme) {
+    case 'rainbow': return `hsl(${(idx/total)*300 + 20},80%,65%)`;
+    case 'mono': return `hsl(0,0%,${50 + (idx/total)*40}%)`;
+    case 'blue': return `hsl(${200 + (idx/total)*40},75%,${50 + (idx/total)*20}%)`;
+    case 'warm': return `hsl(${(idx/total)*60 + 10},85%,${50 + (idx/total)*15}%)`;
+    default: return '#fff';
+  }
+}
+
+function resizeCanvas() {
+  const container = canvas.parentElement;
+  const rect = container.getBoundingClientRect();
+  canvas.width = rect.width - 32;
+  canvas.height = rect.height - 32;
+}
+
+function generateCloud(words) {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0f0f1e';
+  ctx.fillRect(0, 0, w, h);
+
+  if (words.length === 0) {
+    ctx.fillStyle = 'rgba(139,92,246,0.4)';
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('テキストを入力して「生成」ボタンを押してください', w/2, h/2);
+    return;
+  }
+
+  const maxFreq = words[0][1];
+  const minFreq = words[words.length-1][1];
+  const freqRange = maxFreq - minFreq || 1;
+
+  // Place words using spiral placement
+  const placed = [];
+
+  function overlaps(rect) {
+    for (const r of placed) {
+      if (rect.x < r.x + r.w + 4 &&
+          rect.x + rect.w + 4 > r.x &&
+          rect.y - rect.h - 4 < r.y &&
+          rect.y + 4 > r.y - r.h) return true;
+    }
+    return false;
+  }
+
+  const cx = w/2, cy = h/2;
+
+  words.forEach(([word, freq], idx) => {
+    const t = (freq - minFreq) / freqRange;
+    const fontSize = Math.round(minFontSize + t * (maxFontSize - minFontSize));
+    ctx.font = `${idx < 3 ? 'bold ' : ''}${fontSize}px 'Hiragino Kaku Gothic Pro', 'Meiryo', sans-serif`;
+    const metrics = ctx.measureText(word);
+    const ww = metrics.width;
+    const wh = fontSize;
+    const color = getColor(idx, words.length, freq);
+
+    // Spiral search
+    let placed_pos = null;
+    let angle = 0, radius = 0;
+    const spiralStep = 2;
+    let attempts = 0;
+
+    while (!placed_pos && attempts < 2000) {
+      const px = cx + radius * Math.cos(angle) - ww/2;
+      const py = cy + radius * Math.sin(angle) + wh/2;
+
+      // Bounds check
+      if (px > 10 && px + ww < w - 10 && py - wh > 10 && py < h - 10) {
+        const rect = { x: px, y: py, w: ww, h: wh };
+        if (!overlaps(rect)) {
+          placed_pos = rect;
+        }
+      }
+
+      angle += 0.25;
+      radius += spiralStep * 0.08;
+      attempts++;
+    }
+
+    if (placed_pos) {
+      placed.push(placed_pos);
+      // Slight rotation for some words
+      const rotate = idx > 0 && idx % 3 === 0 ? (Math.random() - 0.5) * 0.5 : 0;
+
+      ctx.save();
+      ctx.translate(placed_pos.x + placed_pos.w/2, placed_pos.y - placed_pos.h/2);
+      ctx.rotate(rotate);
+      ctx.fillStyle = color;
+      ctx.font = `${idx < 3 ? 'bold ' : ''}${fontSize}px 'Hiragino Kaku Gothic Pro', 'Meiryo', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Glow for top words
+      if (idx < 5) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 8;
+      }
+      ctx.fillText(word, 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+  });
+
+  // Stats
+  ctx.fillStyle = 'rgba(139,92,246,0.4)';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`${words.length} words`, 10, h - 10);
+}
+
+function updateWordList(words) {
+  const container = document.getElementById('wordList');
+  if (words.length === 0) { container.innerHTML = '<div class="text-gray-500">単語なし</div>'; return; }
+  const maxFreq = words[0][1];
+  container.innerHTML = words.slice(0, 30).map(([w,f], i) => {
+    const pct = Math.round((f/maxFreq)*100);
+    const color = getColor(i, words.length, f);
+    return `<div class="flex items-center gap-2">
+      <span class="w-5 text-right text-gray-500">${i+1}.</span>
+      <span class="flex-1 truncate" style="color:${color}">${w}</span>
+      <span class="text-gray-500 w-6 text-right">${f}</span>
+      <div class="w-16 bg-gray-800 rounded-full h-1">
+        <div class="h-1 rounded-full" style="width:${pct}%;background:${color}"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function generate() {
+  const text = document.getElementById('textInput').value;
+  if (!text.trim()) {
+    document.getElementById('statusMsg').textContent = 'テキストを入力してください';
+    return;
+  }
+  document.getElementById('statusMsg').textContent = '処理中...';
+  setTimeout(() => {
+    const words = countWords(text);
+    generateCloud(words);
+    updateWordList(words);
+    document.getElementById('statusMsg').textContent = `${words.length} 単語を描画しました`;
+  }, 50);
+}
+
+// Sample texts
+const SAMPLES = [
+  `人工知能 機械学習 深層学習 ニューラルネットワーク データサイエンス アルゴリズム 最適化 学習 モデル 予測 分類 回帰 クラスタリング 自然言語処理 画像認識 強化学習 転移学習 過学習 正則化 勾配降下法 バックプロパゲーション 畳み込み 再帰型 トランスフォーマー アテンション メカニズム 埋め込み ベクトル 行列 テンソル 確率 統計 推論 生成 モデル 評価 精度 再現率 F値 混同行列 交差検証 ハイパーパラメータ チューニング 特徴量 エンジニアリング 前処理 正規化 標準化 クラウド コンピューティング GPU 並列処理`,
+  `桜 梅 菊 藤 牡丹 蓮 向日葵 朝顔 彼岸花 水仙 薔薇 紫陽花 百合 撫子 女郎花 紅葉 銀杏 松 竹 杉 檜 椿 山茶花 木蓮 桐 欅 楠 橘 梨 柿 柑橘 桃 梅 林檎 葡萄 柚子 苺 柊 柳 楓 椎 樫 栗 桑 槇 竹林 竹藪 松林 杉林 森 山 川 海 空 雲 風 雨 雪 霜 霧 靄 光 影 夜 朝 夕暮れ 春 夏 秋 冬`,
+  `technology innovation startup agile software engineering product design user experience interface backend frontend database cloud architecture scalability performance security testing deployment continuous integration machine learning artificial intelligence blockchain cryptocurrency decentralized ecosystem platform solution digital transformation automation workflow collaboration remote work productivity tools analytics insights data driven decision making`
+];
+
+document.getElementById('sampleBtn').addEventListener('click', () => {
+  const idx = Math.floor(Math.random() * SAMPLES.length);
+  document.getElementById('textInput').value = SAMPLES[idx];
+  generate();
+});
+
+document.getElementById('generateBtn').addEventListener('click', generate);
+document.getElementById('clearBtn').addEventListener('click', () => {
+  document.getElementById('textInput').value = '';
+  document.getElementById('statusMsg').textContent = '';
+  document.getElementById('wordList').innerHTML = '';
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0f0f1e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+});
+
+document.querySelectorAll('.wordcount-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.wordcount-btn').forEach(b => { b.classList.remove('border-purple-500','bg-purple-900/40'); b.classList.add('border-gray-600','bg-gray-800'); b.setAttribute('aria-pressed','false'); });
+    btn.classList.add('border-purple-500','bg-purple-900/40'); btn.classList.remove('border-gray-600','bg-gray-800'); btn.setAttribute('aria-pressed','true');
+    maxWords = parseInt(btn.dataset.count);
+    generate();
+  });
+});
+
+document.querySelectorAll('.theme-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.theme-btn').forEach(b => { b.classList.remove('border-purple-500','bg-purple-900/40'); b.classList.add('border-gray-600','bg-gray-800'); b.setAttribute('aria-pressed','false'); });
+    btn.classList.add('border-purple-500','bg-purple-900/40'); btn.classList.remove('border-gray-600','bg-gray-800'); btn.setAttribute('aria-pressed','true');
+    colorTheme = btn.dataset.theme;
+    generate();
+  });
+});
+
+document.getElementById('minFont').addEventListener('input', e => {
+  minFontSize = parseInt(e.target.value);
+  document.getElementById('minFontVal').textContent = minFontSize + 'px';
+  generate();
+});
+document.getElementById('maxFont').addEventListener('input', e => {
+  maxFontSize = parseInt(e.target.value);
+  document.getElementById('maxFontVal').textContent = maxFontSize + 'px';
+  generate();
+});
+
+document.getElementById('stopwordsToggle').addEventListener('change', e => {
+  useStopwords = e.target.checked;
+  generate();
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `wordcloud-${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+// Keyboard: Enter in textarea = generate
+document.getElementById('textInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); generate(); }
+});
+
+window.addEventListener('resize', () => { resizeCanvas(); generate(); });
+resizeCanvas();
+
+// Initial placeholder
+ctx.fillStyle = '#0f0f1e';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.fillStyle = 'rgba(139,92,246,0.3)';
+ctx.font = '16px sans-serif';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.fillText('「サンプル」ボタンを押すか、テキストを貼り付けて「生成」してください', canvas.width/2, canvas.height/2);
+</script>
+</body>
+</html>
